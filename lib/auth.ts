@@ -1,6 +1,7 @@
 import "server-only";
 import bcrypt from "bcryptjs";
 import { getDb } from "./db";
+import { blockedFor, clearFailures, recordFailure, type LimitKey } from "./rate-limit";
 
 type AdminDoc = { email: string; name?: string; passwordHash: string; createdAt: Date; updatedAt: Date };
 
@@ -40,23 +41,17 @@ export async function verifyCredentials(email: string, password: string): Promis
   return ok && !!admin;
 }
 
-// ---- Login rate limit (per server instance): 5 failures / 15 min per IP ----
-const attempts = new Map<string, { count: number; until: number }>();
-const WINDOW = 15 * 60 * 1000;
+// ---- Login rate limit (MongoDB-backed, see lib/rate-limit.ts) ----
+// Per account: stops password guessing even when the attacker rotates or fakes IPs.
+// Per IP: stops one client spraying many accounts. Both use a 15-minute window.
+const ACCOUNT_LIMIT = 5;
+const IP_LIMIT = 20;
 
-export function isLoginBlocked(ip: string): boolean {
-  const a = attempts.get(ip);
-  return !!a && a.count >= 5 && Date.now() < a.until;
-}
-
-export function recordLoginFailure(ip: string) {
-  const a = attempts.get(ip);
-  if (!a || Date.now() > a.until) attempts.set(ip, { count: 1, until: Date.now() + WINDOW });
-  else a.count += 1;
-}
-
-export function clearLoginFailures(ip: string) {
-  attempts.delete(ip);
+export function loginLimitKeys(email: string, ip: string): LimitKey[] {
+  return [
+    { key: `login:account:${normalize(email)}`, limit: ACCOUNT_LIMIT },
+    { key: `login:ip:${ip}`, limit: IP_LIMIT },
+  ];
 }
 
 // ---- Profile (avatar menu → Profile / Change password) ----
@@ -73,19 +68,19 @@ export async function updateAdminName(email: string, name: string) {
     .updateOne({ email: normalize(email) }, { $set: { name, updatedAt: new Date() } });
 }
 
-/** Returns an error message, or null on success. Wrong current passwords count toward the login rate limit. */
+/** Returns an error message, or null on success. Wrong current passwords are rate-limited (5 per 15 min). */
 export async function changeAdminPassword(email: string, current: string, next: string): Promise<string | null> {
-  const key = `pw:${normalize(email)}`;
-  if (isLoginBlocked(key)) return "Too many wrong attempts — try again in 15 minutes.";
+  const keys: LimitKey[] = [{ key: `password-change:account:${normalize(email)}`, limit: ACCOUNT_LIMIT }];
+  if (await blockedFor(keys)) return "Too many wrong attempts — try again in 15 minutes.";
   if (next.length < MIN_PASSWORD) return `New password must be at least ${MIN_PASSWORD} characters.`;
   if (next === current) return "New password must be different from the current one.";
   const admins = (await getDb()).collection<AdminDoc>("admins");
   const admin = await admins.findOne({ email: normalize(email) });
   if (!admin || !(await bcrypt.compare(current, admin.passwordHash))) {
-    recordLoginFailure(key);
+    await recordFailure(keys);
     return "Current password is wrong.";
   }
-  clearLoginFailures(key);
+  await clearFailures(keys);
   await admins.updateOne(
     { email: admin.email },
     { $set: { passwordHash: await bcrypt.hash(next, 12), updatedAt: new Date() } }

@@ -19,7 +19,7 @@ export async function POST(req: NextRequest) {
     if (error) return NextResponse.json({ error }, { status: 400 });
     return NextResponse.json({ ok: true });
   } catch (err) {
-    console.error("[password]", err);
-    return NextResponse.json({ error: (err as Error).message }, { status: 503 });
+    console.error("[password]", err); // details stay in the server log
+    return NextResponse.json({ error: "Could not change the password right now. Please try again." }, { status: 503 });
   }
 }

@@ -1,31 +1,49 @@
 import { NextRequest, NextResponse } from "next/server";
-import { clearLoginFailures, isLoginBlocked, recordLoginFailure, verifyCredentials } from "@/lib/auth";
+import { loginLimitKeys, verifyCredentials } from "@/lib/auth";
+import { blockedFor, clearFailures, clientIp, recordFailure } from "@/lib/rate-limit";
 import { createSession } from "@/lib/session";
 
+// Public endpoint: every response is deliberately generic. Real errors (database,
+// configuration) go to the server log only — never to the browser.
+const UNAVAILABLE = "Sign-in is temporarily unavailable. Please try again in a moment.";
+const json = (body: object, status: number, headers?: HeadersInit) =>
+  NextResponse.json(body, { status, headers: { "Cache-Control": "no-store", ...headers } });
+
 export async function POST(req: NextRequest) {
-  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
-  if (isLoginBlocked(ip)) {
-    return NextResponse.json({ error: "Too many attempts — try again in 15 minutes." }, { status: 429 });
-  }
   let email = "";
   let password = "";
   try {
     const body = await req.json();
-    email = String(body.email ?? "").slice(0, 200);
-    password = String(body.password ?? "").slice(0, 200);
+    email = typeof body?.email === "string" ? body.email.slice(0, 200) : "";
+    password = typeof body?.password === "string" ? body.password.slice(0, 200) : "";
   } catch {
-    return NextResponse.json({ error: "Bad request" }, { status: 400 });
+    return json({ error: "Bad request" }, 400);
   }
+  if (!email.trim() || !password) return json({ error: "Enter your email and password." }, 400);
+
+  const keys = loginLimitKeys(email, clientIp(req.headers));
   try {
-    if (!(await verifyCredentials(email, password))) {
-      recordLoginFailure(ip);
-      return NextResponse.json({ error: "Wrong email or password." }, { status: 401 });
+    const wait = await blockedFor(keys);
+    if (wait > 0) {
+      const minutes = Math.max(1, Math.ceil(wait / 60_000));
+      return json(
+        { error: `Too many attempts. Try again in ${minutes} minute${minutes === 1 ? "" : "s"}.` },
+        429,
+        { "Retry-After": String(Math.ceil(wait / 1000)) }
+      );
     }
+
+    if (!(await verifyCredentials(email, password))) {
+      await recordFailure(keys);
+      console.warn("[login] failed attempt");
+      return json({ error: "Wrong email or password." }, 401);
+    }
+
+    await clearFailures(keys);
+    await createSession(email.trim().toLowerCase());
+    return json({ ok: true }, 200);
   } catch (err) {
-    console.error("[login]", err);
-    return NextResponse.json({ error: (err as Error).message }, { status: 503 });
+    console.error("[login] unavailable:", err);
+    return json({ error: UNAVAILABLE }, 503);
   }
-  clearLoginFailures(ip);
-  await createSession(email.trim().toLowerCase());
-  return NextResponse.json({ ok: true });
 }
