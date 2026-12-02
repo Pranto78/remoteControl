@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, KeyRound, Palette, RotateCcw, Save, Undo2, UserRound } from "lucide-react";
 import { ColorField, ImageField, TextField } from "@/components/editor/fields";
+import { alerts } from "@/components/Alerts";
 import { initials } from "@/components/UserMenu";
 import {
   COLOR_DEFAULTS, COLOR_KEYS, PANEL_DEFAULT_NAME, PANEL_DEFAULT_TAGLINE, PANEL_EMPTY, panelCss,
@@ -10,7 +11,7 @@ import {
 } from "@/lib/panel-css";
 
 export type Tab = "profile" | "password" | "appearance";
-type Status = { kind: "ok" | "error"; msg: string } | null;
+
 
 const TABS: { id: Tab; label: string; icon: typeof UserRound }[] = [
   { id: "profile", label: "Profile", icon: UserRound },
@@ -68,20 +69,19 @@ function ProfileSection({ profile, loadError }: { profile: { email: string; name
   const [name, setName] = useState(profile.name);
   const [savedName, setSavedName] = useState(profile.name);
   const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useState<Status>(loadError ? { kind: "error", msg: `Could not load profile: ${loadError}` } : null);
+
   const dirty = name.trim() !== savedName;
 
   async function save() {
     setBusy(true);
-    setStatus(null);
     try {
       const r = await send("/api/account", "PUT", { name });
       setSavedName(r.name);
       setName(r.name);
-      setStatus({ kind: "ok", msg: "Name saved." });
+      alerts.success({ title: "Name saved", text: "The top bar now shows your new name." });
       router.refresh();
     } catch (err) {
-      setStatus({ kind: "error", msg: (err as Error).message });
+      alerts.error({ title: "Could not save", text: (err as Error).message });
     } finally {
       setBusy(false);
     }
@@ -96,7 +96,7 @@ function ProfileSection({ profile, loadError }: { profile: { email: string; name
           <p className="card-desc" style={{ margin: 0 }}>{profile.email}</p>
         </div>
       </div>
-      {status && <div className={`status ${status.kind}`}>{status.msg}</div>}
+      {loadError && <div className="status error">Could not load profile: {loadError}</div>}
       <div className="grid grid-2">
         <TextField label="Display name" value={name} onChange={setName} placeholder="e.g. Fahim Shahriyar" hint="shown in the top bar" />
         <label className="field">
@@ -121,7 +121,6 @@ function PasswordSection() {
   const [confirm, setConfirm] = useState("");
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useState<Status>(null);
 
   const rules = [
     { ok: next.length >= 10, label: "At least 10 characters" },
@@ -135,15 +134,14 @@ function PasswordSection() {
     e.preventDefault();
     if (!canSave) return;
     setBusy(true);
-    setStatus(null);
     try {
       await send("/api/account/password", "POST", { current, next });
       setCurrent("");
       setNext("");
       setConfirm("");
-      setStatus({ kind: "ok", msg: "Password changed. Use the new one next time you sign in." });
+      alerts.success({ title: "Password changed", text: "Use the new one next time you sign in." });
     } catch (err) {
-      setStatus({ kind: "error", msg: (err as Error).message });
+      alerts.error({ title: "Could not save", text: (err as Error).message });
     } finally {
       setBusy(false);
     }
@@ -154,7 +152,6 @@ function PasswordSection() {
     <form className="card settings-card" onSubmit={save}>
       <h2 className="card-title">Change password</h2>
       <p className="card-desc">You stay signed in here. <span className="mono">npm run seed:admin</span> resets it to the .env password.</p>
-      {status && <div className={`status ${status.kind}`}>{status.msg}</div>}
       <div className="grid grid-2">
         <label className="field span-2">
           <span className="label">Current password</span>
@@ -211,7 +208,6 @@ function AppearanceSection({ saved: initial }: { saved: PanelSettings }) {
   const [saved, setSaved] = useState(initial);
   const [p, setP] = useState(initial);
   const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useState<Status>(null);
   const dirty = !same(p, saved);
   const setColor = (k: keyof PanelColors, v: string) => setP((x) => ({ ...x, colors: { ...x.colors, [k]: v } }));
   const fill = (c: PanelColors) => Object.fromEntries(COLOR_KEYS.map((k) => [k, c[k] || COLOR_DEFAULTS[k]])) as PanelColors;
@@ -239,15 +235,14 @@ function AppearanceSection({ saved: initial }: { saved: PanelSettings }) {
 
   async function save() {
     setBusy(true);
-    setStatus(null);
     try {
       const r = (await send("/api/panel", "PUT", p)) as PanelSettings;
       setSaved(r);
       setP(r);
-      setStatus({ kind: "ok", msg: "Saved — the sidebar, login page and browser tab now use it." });
+      alerts.success({ title: "Appearance saved", text: "The sidebar, login page and browser tab now use it." });
       router.refresh();
     } catch (err) {
-      setStatus({ kind: "error", msg: (err as Error).message });
+      alerts.error({ title: "Could not save", text: (err as Error).message });
     } finally {
       setBusy(false);
     }
@@ -270,7 +265,6 @@ function AppearanceSection({ saved: initial }: { saved: PanelSettings }) {
           {busy ? <span className="loader-ring loader-ring-sm" aria-hidden /> : <Save size={15} />} {busy ? "Saving" : dirty ? "Save appearance" : "Saved"}
         </button>
       </div>
-      {status && <div className={`status ${status.kind}`}>{status.msg}</div>}
 
       <section className="card">
         <h2 className="card-title">Identity</h2>

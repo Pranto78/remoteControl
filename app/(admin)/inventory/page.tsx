@@ -3,7 +3,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { ExternalLink, Layers, MapPin, Pencil, Plus, Search, Shapes, Tag, Trash2, X, PackageOpen } from "lucide-react";
 import Loader from "@/components/Loader";
 import { FilterSelect, ImageField, ModalLayer, TagInput, TextField } from "@/components/editor/fields";
-import type { Status } from "@/components/editor/useSection";
+import { alerts } from "@/components/Alerts";
 import {
   EMPTY_INVENTORY_INPUT, INVENTORY_LIMITS as L, linkHost, matchesQuery, parseInventoryInput,
   type InventoryInput, type InventoryItem,
@@ -38,7 +38,6 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
 export default function InventoryPage() {
   const [items, setItems] = useState<InventoryItem[] | null>(null);
   const [loadError, setLoadError] = useState("");
-  const [status, setStatus] = useState<Status>(null);
   const [query, setQuery] = useState("");
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   const [editing, setEditing] = useState<InventoryItem | "new" | null>(null);
@@ -109,18 +108,24 @@ export default function InventoryPage() {
       ? await request<InventoryItem>(`/api/inventory/${id}`, { method: "PUT", body: JSON.stringify(input) })
       : await request<InventoryItem>("/api/inventory", { method: "POST", body: JSON.stringify(input) });
     setItems((list) => [item, ...(list ?? []).filter((x) => x.id !== item.id)]);
-    setStatus({ kind: "ok", msg: id ? `Updated “${item.title}”.` : `Added “${item.title}”.` });
     setEditing(null);
+    alerts.success({ title: id ? "Item updated" : "Item added", text: `“${item.title}” is saved.` });
   }
 
   async function remove(item: InventoryItem) {
-    if (!confirm(`Delete “${item.title}”? This can't be undone.`)) return;
+    const ok = await alerts.confirm({
+      title: "Delete this item?",
+      text: `“${item.title}” will be removed permanently.`,
+      confirmText: "Delete",
+      danger: true,
+    });
+    if (!ok) return;
     try {
       await request(`/api/inventory/${item.id}`, { method: "DELETE" });
       setItems((list) => (list ?? []).filter((x) => x.id !== item.id));
-      setStatus({ kind: "ok", msg: `Deleted “${item.title}”.` });
+      alerts.success({ title: "Deleted", text: `“${item.title}” was removed.` });
     } catch (err) {
-      setStatus({ kind: "error", msg: (err as Error).message });
+      alerts.error({ title: "Could not delete", text: (err as Error).message });
     }
   }
 
@@ -138,7 +143,6 @@ export default function InventoryPage() {
         </div>
       </div>
 
-      {status && <div className={`status ${status.kind}`} role="status">{status.msg}</div>}
       {loadError && (
         <div className="status error">
           Could not load: {loadError} <button className="btn btn-sm" style={{ marginLeft: 8 }} onClick={load}>Retry</button>
@@ -269,27 +273,34 @@ function ItemEditor({
     : EMPTY_INVENTORY_INPUT;
   const [form, setForm] = useState<InventoryInput>(initial);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
   const titleId = useId();
   const set = (patch: Partial<InventoryInput>) => setForm((f) => ({ ...f, ...patch }));
   const dirty = JSON.stringify(form) !== JSON.stringify(initial);
 
-  const close = () => {
+  const close = async () => {
     if (busy) return;
-    if (dirty && !confirm("Discard your changes to this item?")) return;
+    if (dirty) {
+      const ok = await alerts.confirm({
+        title: "Discard changes?",
+        text: "What you typed for this item will be lost.",
+        confirmText: "Discard",
+        cancelText: "Keep editing",
+        danger: true,
+      });
+      if (!ok) return;
+    }
     onClose();
   };
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     const parsed = parseInventoryInput(form); // same rules as the server
-    if (!parsed.ok) return setError(parsed.error);
+    if (!parsed.ok) return alerts.warning({ title: "Check the form", text: parsed.error });
     setBusy(true);
-    setError("");
     try {
       await onSave(parsed.value, item?.id);
     } catch (err) {
-      setError((err as Error).message);
+      alerts.error({ title: "Could not save", text: (err as Error).message });
       setBusy(false);
     }
   }
@@ -302,7 +313,6 @@ function ItemEditor({
           <button type="button" className="btn btn-ghost btn-icon" onClick={close} aria-label="Close"><X size={16} /></button>
         </div>
         <div className="modal-body">
-          {error && <div className="status error" role="alert">{error}</div>}
           <div className="grid grid-2">
             <TextField className="span-2" label="Title" hint="required" value={form.title} onChange={(v) => set({ title: v })}
               placeholder="e.g. Black leather wallet, Netflix" maxLength={L.title} required autoFocus />

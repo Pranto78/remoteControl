@@ -1,8 +1,7 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Content, SectionKey } from "@/lib/content/types";
-
-export type Status = { kind: "ok" | "warn" | "error" | "info"; msg: string } | null;
+import { alerts } from "@/components/Alerts";
 
 // ---------------------------------------------------------------------------
 // In-memory cache shared by every page (lives until the browser tab reloads).
@@ -39,7 +38,6 @@ export function useSection<K extends SectionKey>(key: K) {
   const [saved, setSaved] = useState(cached?.saved ?? "");
   const [customized, setCustomized] = useState(cached?.customized ?? false);
   const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useState<Status>(null);
   const [loadError, setLoadError] = useState("");
 
   const apply = useCallback(
@@ -100,15 +98,17 @@ export function useSection<K extends SectionKey>(key: K) {
     return () => window.removeEventListener("beforeunload", h);
   }, [dirty]);
 
-  const liveMsg = (json: { revalidated?: boolean; revalidateError?: string }, what: string): Status =>
+  const announce = (json: { revalidated?: boolean; revalidateError?: string }, what: string) =>
     json.revalidated
-      ? { kind: "ok", msg: `${what} — the portfolio is updated.` }
-      : { kind: "warn", msg: `${what}, but the portfolio could not be refreshed (${json.revalidateError}). It will update within 5 minutes.` };
+      ? alerts.success({ title: what, text: "The portfolio is updated." })
+      : alerts.warning({
+          title: `${what}, but the portfolio wasn't refreshed`,
+          text: `${json.revalidateError || "The portfolio didn't respond"}. It will update within 5 minutes.`,
+        });
 
   const save = useCallback(async () => {
     if (data === null) return;
     setBusy(true);
-    setStatus(null);
     try {
       const res = await fetch(`/api/content/${key}`, {
         method: "PUT",
@@ -118,9 +118,9 @@ export function useSection<K extends SectionKey>(key: K) {
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || `Save failed (${res.status})`);
       apply({ data: json.data, saved: JSON.stringify(json.data), defaults, customized: true });
-      setStatus(liveMsg(json, "Saved"));
+      announce(json, "Saved");
     } catch (err) {
-      setStatus({ kind: "error", msg: (err as Error).message });
+      alerts.error({ title: "Could not save", text: (err as Error).message });
     } finally {
       setBusy(false);
     }
@@ -128,12 +128,17 @@ export function useSection<K extends SectionKey>(key: K) {
 
   const discard = useCallback(() => {
     if (saved) setData(JSON.parse(saved));
-    setStatus(null);
   }, [saved, setData]);
 
   /** Removes the saved override → the portfolio shows the original hardcoded content again. */
   const resetToOriginal = useCallback(async () => {
-    if (!confirm("Reset this section to the original content from the code? Your saved changes for this section will be removed.")) return;
+    const ok = await alerts.confirm({
+      title: "Reset to original?",
+      text: "This section goes back to the content in the code. Your saved changes for it will be removed.",
+      confirmText: "Reset",
+      danger: true,
+    });
+    if (!ok) return;
     setBusy(true);
     try {
       const res = await fetch(`/api/content/${key}`, { method: "DELETE" });
@@ -141,15 +146,15 @@ export function useSection<K extends SectionKey>(key: K) {
       if (!res.ok) throw new Error(json.error || "Reset failed");
       cache.delete(key);
       await load();
-      setStatus(liveMsg(json, "Reset to original"));
+      announce(json, "Reset to original");
     } catch (err) {
-      setStatus({ kind: "error", msg: (err as Error).message });
+      alerts.error({ title: "Could not reset", text: (err as Error).message });
     } finally {
       setBusy(false);
     }
   }, [key, load]);
 
-  return { data, setData, defaults, dirty, busy, status, loadError, customized, save, discard, resetToOriginal, reload: load };
+  return { data, setData, defaults, dirty, busy, loadError, customized, save, discard, resetToOriginal, reload: load };
 }
 
 /** Read-only access to another section (e.g. skills inside the Projects editor), using the same cache. */

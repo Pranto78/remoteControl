@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { LogIn } from "lucide-react";
 import ThemeToggle from "@/components/ThemeToggle";
+import { alerts } from "@/components/Alerts";
 
 type Brand = { name: string; tagline: string; logo: string | null };
 
@@ -10,13 +11,11 @@ export default function LoginForm({ brand }: { brand: Brand }) {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
-    setError("");
     try {
       const res = await fetch("/api/auth/login", {
         method: "POST",
@@ -28,8 +27,8 @@ export default function LoginForm({ brand }: { brand: Brand }) {
       router.replace("/");
       router.refresh();
     } catch (err) {
-      setError((err as Error).message);
       setBusy(false);
+      alerts.error({ title: "Sign-in failed", text: (err as Error).message });
     }
   }
 
@@ -51,7 +50,6 @@ export default function LoginForm({ brand }: { brand: Brand }) {
         </div>
         <h1 className="login-title">Welcome back</h1>
         <p className="page-desc" style={{ margin: "2px 0 20px" }}>Sign in to edit the portfolio.</p>
-        {error && <div className="status error">{error}</div>}
         <div className="grid">
           <label className="field">
             <span className="label">Email</span>

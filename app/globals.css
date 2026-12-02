@@ -33,6 +33,7 @@
   --z-topbar: 10;
   --z-rail: 30;
   --z-modal: 100;
+  --z-alert: 200;
   --font: "Manrope", system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: "JetBrains Mono", ui-monospace, monospace;
   color-scheme: light;
@@ -366,6 +367,58 @@ button { cursor: pointer; }
   transition: opacity 0.3s, transform 0.45s var(--ease), padding 0.45s var(--ease);
 }
 .collapsible.is-open .collapsible-inner { opacity: 1; transform: none; padding: 4px 22px 22px; }
+
+/* =========================================================================
+   Alerts (components/Alerts.tsx) — SweetAlert-style popups, above modals
+   ========================================================================= */
+.btn-danger-solid { border-color: transparent; color: #fff; background: var(--bad); box-shadow: 0 6px 18px color-mix(in srgb, var(--bad) 30%, transparent); }
+.btn-danger-solid:hover:not(:disabled) { border-color: transparent; box-shadow: 0 10px 26px color-mix(in srgb, var(--bad) 42%, transparent); }
+.swal-backdrop {
+  position: fixed; inset: 0; z-index: var(--z-alert); display: grid; place-items: center; padding: 20px;
+  background: rgba(8, 8, 24, 0.55); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  animation: fade 0.2s ease both;
+}
+.swal {
+  --tone: var(--accent);
+  position: relative; overflow: hidden; width: min(420px, 100%); padding: 30px 26px 24px; text-align: center;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 24px;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.35), 0 0 0 1px color-mix(in srgb, var(--tone) 10%, transparent);
+  animation: swal-in 0.45s var(--spring, var(--ease)) both;
+}
+.swal.success { --tone: var(--good); }
+.swal.error { --tone: var(--bad); }
+.swal.warning { --tone: var(--warn); }
+.swal.info, .swal.question { --tone: var(--accent); }
+@keyframes swal-in { from { opacity: 0; transform: translateY(14px) scale(0.92); } }
+.swal-icon {
+  width: 76px; height: 76px; margin: 0 auto 16px; border-radius: 50%; color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 12%, transparent);
+  box-shadow: 0 0 0 8px color-mix(in srgb, var(--tone) 6%, transparent);
+  display: grid; place-items: center; animation: swal-icon-in 0.5s var(--ease) both 0.05s;
+}
+.swal-icon svg { width: 52px; height: 52px; fill: none; stroke: currentColor; stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; }
+.swal-ring { stroke-width: 2.4; opacity: 0.35; stroke-dasharray: 151; stroke-dashoffset: 151; animation: swal-draw 0.55s var(--ease) forwards 0.1s; }
+.swal-mark { stroke-dasharray: 60; stroke-dashoffset: 60; animation: swal-draw 0.45s var(--ease) forwards 0.4s; }
+.swal-icon.error .swal-mark { animation-name: swal-draw, swal-pop; animation-duration: 0.4s, 0.4s; animation-delay: 0.35s, 0.6s; }
+.swal-icon.warning .swal-mark { animation-name: swal-draw, swal-shake; animation-duration: 0.35s, 0.5s; animation-delay: 0.35s, 0.7s; }
+@keyframes swal-draw { to { stroke-dashoffset: 0; } }
+@keyframes swal-icon-in { from { transform: scale(0.6); opacity: 0; } }
+@keyframes swal-pop { 50% { transform: scale(1.15); } }
+@keyframes swal-shake { 25% { transform: translateX(-2px); } 75% { transform: translateX(2px); } }
+.swal-icon .swal-mark { transform-origin: center; transform-box: fill-box; }
+.swal-title { font-size: 20px; font-weight: 800; color: var(--heading); letter-spacing: -0.01em; line-height: 1.3; }
+.swal-text { margin-top: 8px; color: var(--muted); font-size: 14px; line-height: 1.55; overflow-wrap: anywhere; }
+.swal-actions { display: flex; justify-content: center; gap: 10px; margin-top: 22px; }
+.swal-actions .btn { min-width: 112px; }
+.swal.success:has(.swal-timer) .swal-actions .btn { min-width: 96px; }
+.swal-timer { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: color-mix(in srgb, var(--tone) 12%, transparent); }
+.swal-timer i { display: block; height: 100%; background: var(--tone); transform-origin: left; animation: swal-timer var(--t, 2400ms) linear forwards; }
+.swal:hover .swal-timer i { animation-play-state: paused; }
+@keyframes swal-timer { to { transform: scaleX(0); } }
+@media (max-width: 480px) {
+  .swal-actions { flex-direction: column-reverse; }
+  .swal-actions .btn { width: 100%; }
+}
 
 /* Tag input (TagInput) */
 .tag-input {
@@ -911,4 +964,6 @@ html { scrollbar-gutter: stable; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
   .loader-ring, .loader-core, .loader-dot, .loader-label { animation-duration: 3s !important; animation-iteration-count: infinite !important; }
+  /* The success popup's countdown is timing, not decoration: keep its real duration. */
+  .swal-timer i { animation-duration: var(--t, 2400ms) !important; }
 }

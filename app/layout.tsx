@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { getPanelSettings } from "@/lib/panel";
+import { AlertHost } from "@/components/Alerts";
 import { PANEL_DEFAULT_NAME, PANEL_DEFAULT_TAGLINE, logoSrc, panelCss } from "@/lib/panel-css";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -32,7 +33,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         />
         {css && <style id="panel-theme" dangerouslySetInnerHTML={{ __html: css }} />}
       </head>
-      <body>{children}</body>
+      <body>
+        {children}
+        <AlertHost />
+      </body>
     </html>
   );
 }

@@ -5,6 +5,7 @@ import {
   ArrowUp, ArrowDown, Trash2, Plus, ChevronDown, ChevronRight, Upload, X, Search, Copy, Check,
 } from "lucide-react";
 import { ALL_ICONS, GENERAL_ICONS, TECH_ICONS, resolveIcon } from "@/lib/icons";
+import { alerts } from "@/components/Alerts";
 
 // ---------------------------------------------------------------------------
 // Modal layer: rendered on <body> (above rail + top bar, never clipped by a card),
@@ -568,11 +569,9 @@ export function ImageField({
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
 
   async function upload(file: File) {
     setBusy(true);
-    setError("");
     try {
       const fd = new FormData();
       fd.append("file", file);
@@ -581,7 +580,7 @@ export function ImageField({
       if (!res.ok) throw new Error(json.error || "Upload failed");
       onChange(json.url);
     } catch (err) {
-      setError((err as Error).message);
+      alerts.error({ title: "Upload failed", text: (err as Error).message });
     } finally {
       setBusy(false);
       if (fileRef.current) fileRef.current.value = "";
@@ -615,7 +614,6 @@ export function ImageField({
             onChange={(e) => onChange(e.target.value.trim())}
           />
           <span className="hint">PNG, JPG, WebP, GIF, AVIF or ICO · max 4 MB</span>
-          {error && <span className="hint" style={{ color: "var(--danger)" }}>{error}</span>}
           <input
             ref={fileRef}
             type="file"
@@ -779,7 +777,15 @@ export function ItemList<T extends { id: string }>({
                 ><Copy size={14} /></button>
                 <button
                   type="button" className="btn btn-ghost btn-icon" title="Delete"
-                  onClick={() => confirm("Delete this item? (It's only gone after you Save.)") && onChange(items.filter((_, j) => j !== i))}
+                  onClick={async () => {
+                    const ok = await alerts.confirm({
+                      title: "Delete this item?",
+                      text: "It's only gone for good after you Save — Discard brings it back.",
+                      confirmText: "Delete",
+                      danger: true,
+                    });
+                    if (ok) onChange(items.filter((x) => x.id !== item.id));
+                  }}
                 ><Trash2 size={14} color="var(--danger)" /></button>
               </span>
             </div>

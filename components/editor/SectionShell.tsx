@@ -47,7 +47,6 @@ export default function SectionShell<K extends SectionKey>({
         </div>
       </div>
 
-      {s.status && <div className={`status ${s.status.kind}`}>{s.status.msg}</div>}
       {s.loadError && (
         <div className="status error">
           Could not load: {s.loadError} <button className="btn btn-sm" style={{ marginLeft: 8 }} onClick={() => s.reload()}>Retry</button>
