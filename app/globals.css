@@ -320,6 +320,7 @@ button { cursor: pointer; }
 .collapsible-summary {
   font-size: 11.5px; font-weight: 700; color: var(--muted); font-family: var(--mono); white-space: nowrap;
   padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line-strong);
+  max-width: 34%; overflow: hidden; text-overflow: ellipsis; flex: none;
 }
 .collapsible-chev { flex: none; color: var(--muted); transition: transform 0.4s var(--ease), color 0.25s; }
 .collapsible.is-open .collapsible-chev { transform: rotate(180deg); color: var(--accent); }

@@ -1,6 +1,6 @@
 "use client";
 import SectionShell from "@/components/editor/SectionShell";
-import { IconPicker, ItemList, StringList, TextArea, TextField, newId } from "@/components/editor/fields";
+import { CollapsibleCard, IconPicker, ItemList, StringList, TextArea, TextField, newId } from "@/components/editor/fields";
 import type { InfoRow, SiteText, Stat } from "@/lib/content/types";
 
 type StatRow = Stat & { id: string };
@@ -19,22 +19,24 @@ export default function TextPage() {
         const sub = <K extends keyof SiteText>(k: K, patch: Partial<SiteText[K]>) =>
           update({ [k]: { ...(data[k] as object), ...patch } } as Partial<SiteText>);
         const headingCard = (k: "skills" | "education" | "contact", title: string) => (
-          <div className="card">
-            <h2 className="card-title">{title}</h2>
-            <div className="grid grid-2" style={{ marginTop: 12 }}>
+          <CollapsibleCard title={title} description="Eyebrow and heading of the section." summary={data[k].heading || "Not set"}>
+            <div className="grid grid-2">
               <TextField label="Eyebrow (small label)" value={data[k].eyebrow} onChange={(v) => sub(k, { eyebrow: v })} />
               <TextField label="Heading" value={data[k].heading} onChange={(v) => sub(k, { heading: v })} />
             </div>
-          </div>
+          </CollapsibleCard>
         );
         const stats: StatRow[] = data.hero.stats.map((s, i) => ({ ...s, id: `stat-${i}` }));
         const rows: InfoRowItem[] = data.about.infoRows.map((r, i) => ({ ...r, id: `row-${i}` }));
 
         return (
           <>
-            <div className="card">
-              <h2 className="card-title">Navigation labels</h2>
-              <p className="card-desc">Menu text for each section (the sections themselves are fixed).</p>
+            <CollapsibleCard
+              title="Navigation labels"
+              description="Menu text for each section (the sections themselves are fixed)."
+              summary={`${data.nav.length} labels`}
+              defaultOpen
+            >
               <div className="grid grid-3">
                 {data.nav.map((n, i) => (
                   <TextField
@@ -45,11 +47,13 @@ export default function TextPage() {
                   />
                 ))}
               </div>
-            </div>
+            </CollapsibleCard>
 
-            <div className="card">
-              <h2 className="card-title">Hero</h2>
-              <p className="card-desc">Lines are typed one after another. &quot;Hello, I&apos;m X&quot; / &quot;I&apos;m X&quot; → X gets the gradient.</p>
+            <CollapsibleCard
+              title="Hero"
+              description={<>Lines are typed one after another. &quot;Hello, I&apos;m X&quot; / &quot;I&apos;m X&quot; → X gets the gradient.</>}
+              summary={data.hero.introWithGreeting[0] || "No lines"}
+            >
               <div className="grid grid-2">
                 <StringList label="Typed lines (after Good morning/afternoon/evening)" values={data.hero.introWithGreeting} onChange={(v) => sub("hero", { introWithGreeting: v })} addLabel="Add line" />
                 <StringList label="Typed lines (late night, no greeting)" values={data.hero.introDirect} onChange={(v) => sub("hero", { introDirect: v })} addLabel="Add line" />
@@ -76,11 +80,10 @@ export default function TextPage() {
                   )}
                 />
               </div>
-            </div>
+            </CollapsibleCard>
 
-            <div className="card">
-              <h2 className="card-title">About</h2>
-              <div className="grid grid-2" style={{ marginTop: 12 }}>
+            <CollapsibleCard title="About" description="Heading, bio, info rows and sub-titles." summary={data.about.heading || "Not set"}>
+              <div className="grid grid-2">
                 <TextField label="Eyebrow" value={data.about.eyebrow} onChange={(v) => sub("about", { eyebrow: v })} />
                 <TextField label="Heading" value={data.about.heading} onChange={(v) => sub("about", { heading: v })} />
                 <TextArea className="span-2" label="Bio" hint={`${TOKENS} — {company} becomes a link`} value={data.about.bio} onChange={(v) => sub("about", { bio: v })} rows={5} />
@@ -103,30 +106,28 @@ export default function TextPage() {
                   )}
                 />
               </div>
-            </div>
+            </CollapsibleCard>
 
             {headingCard("skills", "Skills")}
 
-            <div className="card">
-              <h2 className="card-title">Projects</h2>
-              <div className="grid grid-2" style={{ marginTop: 12 }}>
+            <CollapsibleCard title="Projects" description="Heading, Ask-AI button and drag hint." summary={data.projects.heading || "Not set"}>
+              <div className="grid grid-2">
                 <TextField label="Eyebrow" value={data.projects.eyebrow} onChange={(v) => sub("projects", { eyebrow: v })} />
                 <TextField label="Heading" value={data.projects.heading} onChange={(v) => sub("projects", { heading: v })} />
                 <TextField label="Ask-AI button" value={data.projects.askAiCta} onChange={(v) => sub("projects", { askAiCta: v })} />
                 <TextField label="Drag hint" value={data.projects.dragHint} onChange={(v) => sub("projects", { dragHint: v })} />
               </div>
-            </div>
+            </CollapsibleCard>
 
             {headingCard("education", "Education")}
             {headingCard("contact", "Contact")}
 
-            <div className="card">
-              <h2 className="card-title">Footer</h2>
-              <div className="grid grid-2" style={{ marginTop: 12 }}>
+            <CollapsibleCard title="Footer" description="Tagline and copyright line." summary={data.footer.tagline || "Not set"}>
+              <div className="grid grid-2">
                 <TextField label="Tagline" value={data.footer.tagline} onChange={(v) => sub("footer", { tagline: v })} />
                 <TextField label="Copyright" hint={TOKENS} value={data.footer.copyright} onChange={(v) => sub("footer", { copyright: v })} />
               </div>
-            </div>
+            </CollapsibleCard>
           </>
         );
       }}
