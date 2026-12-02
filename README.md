@@ -34,6 +34,18 @@ Restart `npm run dev` after changing them. The pill at the top of every page sho
 
 Random value: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`
 
+## Account & panel appearance
+
+Click the avatar (top right) → **Profile** (display name), **Change password**, **Panel appearance**.
+
+- The password change needs the current password and is stored bcrypt-hashed in `admins`.
+  `npm run seed:admin` resets it to the `.env` password.
+- **Panel appearance** is the look of this admin only (not the portfolio): name, tagline, logo and
+  colors (primary, secondary, sidebar gradient, sidebar active). Saved in the `panel_settings`
+  collection and applied to every page, including the login screen and the browser tab icon.
+- `/api/panel/logo` is public on purpose so the login page can show the logo. It only ever serves the
+  logo currently set; all other media stays behind the login.
+
 ## How content works
 
 - Each section is one document in the `content` collection; the last 20 versions are kept in `content_history`.

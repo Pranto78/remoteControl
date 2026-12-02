@@ -23,5 +23,6 @@ export async function proxy(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!login|api/auth/login|_next/static|_next/image|favicon.ico).*)"],
+  // api/panel/logo is public on purpose: the login page shows the panel logo (it serves only that one image).
+  matcher: ["/((?!login|api/auth/login|api/panel/logo|_next/static|_next/image|favicon.ico).*)"],
 };

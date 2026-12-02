@@ -2,14 +2,15 @@ import "server-only";
 import bcrypt from "bcryptjs";
 import { getDb } from "./db";
 
-type AdminDoc = { email: string; passwordHash: string; createdAt: Date; updatedAt: Date };
+type AdminDoc = { email: string; name?: string; passwordHash: string; createdAt: Date; updatedAt: Date };
 
 const normalize = (email: string) => email.trim().toLowerCase();
 
 /**
  * Seed: the first time anyone logs in, the admin from ADMIN_EMAIL / ADMIN_PASSWORD is
  * stored (bcrypt-hashed) in the `admins` collection. There is no sign-up.
- * To change the password later: update .env and run `npm run seed:admin`.
+ * Name and password can be changed in the panel (avatar menu → Profile / Change password).
+ * `npm run seed:admin` resets the password back to the one in .env.
  */
 async function ensureSeedAdmin() {
   const email = process.env.ADMIN_EMAIL;
@@ -56,4 +57,38 @@ export function recordLoginFailure(ip: string) {
 
 export function clearLoginFailures(ip: string) {
   attempts.delete(ip);
+}
+
+// ---- Profile (avatar menu → Profile / Change password) ----
+export const MIN_PASSWORD = 10;
+
+export async function getAdminProfile(email: string): Promise<{ email: string; name: string }> {
+  const admin = await (await getDb()).collection<AdminDoc>("admins").findOne({ email: normalize(email) });
+  return { email: normalize(email), name: admin?.name ?? "" };
+}
+
+export async function updateAdminName(email: string, name: string) {
+  await (await getDb())
+    .collection<AdminDoc>("admins")
+    .updateOne({ email: normalize(email) }, { $set: { name, updatedAt: new Date() } });
+}
+
+/** Returns an error message, or null on success. Wrong current passwords count toward the login rate limit. */
+export async function changeAdminPassword(email: string, current: string, next: string): Promise<string | null> {
+  const key = `pw:${normalize(email)}`;
+  if (isLoginBlocked(key)) return "Too many wrong attempts — try again in 15 minutes.";
+  if (next.length < MIN_PASSWORD) return `New password must be at least ${MIN_PASSWORD} characters.`;
+  if (next === current) return "New password must be different from the current one.";
+  const admins = (await getDb()).collection<AdminDoc>("admins");
+  const admin = await admins.findOne({ email: normalize(email) });
+  if (!admin || !(await bcrypt.compare(current, admin.passwordHash))) {
+    recordLoginFailure(key);
+    return "Current password is wrong.";
+  }
+  clearLoginFailures(key);
+  await admins.updateOne(
+    { email: admin.email },
+    { $set: { passwordHash: await bcrypt.hash(next, 12), updatedAt: new Date() } }
+  );
+  return null;
 }

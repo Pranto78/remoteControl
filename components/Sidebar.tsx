@@ -5,8 +5,10 @@ import { usePathname } from "next/navigation";
 import { LogOut, ExternalLink, ChevronRight } from "lucide-react";
 import { NAV } from "@/lib/nav";
 
+type Brand = { name: string; tagline: string; logo: string | null };
+
 /** Floating rail: collapses to icons, expands on hover / focus, can be pinned open. */
-export default function Sidebar({ portfolioUrl }: { portfolioUrl: string | null }) {
+export default function Sidebar({ portfolioUrl, brand }: { portfolioUrl: string | null; brand: Brand }) {
   const path = usePathname();
   const navRef = useRef<HTMLElement>(null);
   const indRef = useRef<HTMLDivElement>(null);
@@ -57,10 +59,15 @@ export default function Sidebar({ portfolioUrl }: { portfolioUrl: string | null 
   return (
     <aside className={`rail ${pinned ? "pin" : ""}`} aria-label="Main navigation">
       <div className="rail-logo">
-        <b className="logo-orb" aria-hidden />
+        {brand.logo ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img className="logo-img" src={brand.logo} alt="" />
+        ) : (
+          <b className="logo-orb" aria-hidden />
+        )}
         <span className="lbl">
-          remoteControl
-          <small>Portfolio admin</small>
+          {brand.name}
+          <small>{brand.tagline}</small>
         </span>
       </div>
 
