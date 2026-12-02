@@ -1,11 +1,13 @@
 "use client";
 import SectionShell from "@/components/editor/SectionShell";
-import { ColorField, IconPicker, ItemList, Select, StringList, TextArea, TextField, newId } from "@/components/editor/fields";
+import { CollapsibleCard, ColorField, IconPicker, ItemList, Select, StringList, TextArea, TextField, newId } from "@/components/editor/fields";
 import { resolveIcon } from "@/lib/icons";
 import type { Hobby, Profile } from "@/lib/content/types";
 
 const THEME_KEYS = ["cyan", "violet", "green", "steel", "ice"];
 type HobbyRow = Hobby & { id: string };
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 export default function ProfilePage() {
   return (
@@ -20,11 +22,11 @@ export default function ProfilePage() {
         );
         // ItemList needs ids; hobbies are stored without them.
         const hobbies: HobbyRow[] = data.hobbies.map((h, i) => ({ ...h, id: `hobby-${i}` }));
+        const socialCount = [data.linkedin, data.github, data.instagram, data.facebook].filter((v) => v.trim()).length;
         return (
           <>
-            <div className="card">
-              <h2 className="card-title">Identity</h2>
-              <div className="grid grid-2" style={{ marginTop: 12 }}>
+            <CollapsibleCard title="Identity" description="Name, role, company and CV link." summary={data.name || "Not set"} defaultOpen>
+              <div className="grid grid-2">
                 {f("name", "Full name")}
                 {f("role", "Role / title")}
                 {f("company", "Company")}
@@ -34,11 +36,9 @@ export default function ProfilePage() {
                 {f("location", "Location")}
                 {f("cv", "CV link", "View CV button")}
               </div>
-            </div>
+            </CollapsibleCard>
 
-            <div className="card">
-              <h2 className="card-title">Contact & social</h2>
-              <p className="card-desc">Clear a social link to hide its button.</p>
+            <CollapsibleCard title="Contact & social" description="Clear a social link to hide its button." summary={`${socialCount}/4 social links`}>
               <div className="grid grid-2">
                 {f("email", "Email")}
                 {f("emailAlt", "Alternative email", "AI only")}
@@ -49,11 +49,13 @@ export default function ProfilePage() {
                 {f("facebook", "Facebook")}
                 {f("oldPortfolio", "Old portfolio")}
               </div>
-            </div>
+            </CollapsibleCard>
 
-            <div className="card">
-              <h2 className="card-title">Hobbies</h2>
-              <p className="card-desc">Chips in the About section. Color can follow the theme (cyan, violet…) or be any custom color.</p>
+            <CollapsibleCard
+              title="Hobbies"
+              description="Chips in the About section. Color can follow the theme (cyan, violet…) or be any custom color."
+              summary={plural(data.hobbies.length, "hobby", "hobbies")}
+            >
               <ItemList<HobbyRow>
                 items={hobbies}
                 onChange={(rows) => update({ hobbies: rows.map(({ label, icon, color }) => ({ label, icon, color })) })}
@@ -79,18 +81,20 @@ export default function ProfilePage() {
                   </div>
                 )}
               />
-            </div>
+            </CollapsibleCard>
 
-            <div className="card">
-              <h2 className="card-title">About you (AI knowledge)</h2>
-              <p className="card-desc">Not shown on the page — the AI assistant uses these to answer visitors.</p>
+            <CollapsibleCard
+              title="About you (AI knowledge)"
+              description="Not shown on the page — the AI assistant uses these to answer visitors."
+              summary={plural(data.bucketList.length, "place")}
+            >
               <div className="grid">
                 <TextArea label="Languages" value={data.languages} onChange={(v) => update({ languages: v })} rows={2} />
                 <TextArea label="Interests" value={data.interests} onChange={(v) => update({ interests: v })} />
                 <TextArea label="Personality" value={data.personality} onChange={(v) => update({ personality: v })} />
                 <StringList label="Travel bucket list" values={data.bucketList} onChange={(v) => update({ bucketList: v })} addLabel="Add place" />
               </div>
-            </div>
+            </CollapsibleCard>
           </>
         );
       }}

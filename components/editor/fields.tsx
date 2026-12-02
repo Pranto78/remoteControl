@@ -466,6 +466,40 @@ export function IconPicker({
 // ---------------------------------------------------------------------------
 // Repeatable items (skills, projects, education…) with reorder / duplicate / delete
 // ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// Collapsible card: a .card whose header toggles the body with an eased height
+// animation. The body stays mounted (edits are never lost) and is `inert` while
+// closed, so hidden fields can't be tabbed into or read by screen readers.
+// ---------------------------------------------------------------------------
+export function CollapsibleCard({
+  title, description, summary, defaultOpen = false, children,
+}: {
+  title: string;
+  description?: ReactNode;
+  /** Short text on the right of the header, e.g. "8 hobbies". */
+  summary?: ReactNode;
+  defaultOpen?: boolean;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  const bodyId = useId();
+  return (
+    <section className={`card collapsible${open ? " is-open" : ""}`}>
+      <button type="button" className="collapsible-head" aria-expanded={open} aria-controls={bodyId} onClick={() => setOpen((o) => !o)}>
+        <span className="collapsible-text">
+          <span className="card-title">{title}</span>
+          {description && <span className="card-desc">{description}</span>}
+        </span>
+        {summary != null && <span className="collapsible-summary">{summary}</span>}
+        <ChevronDown size={18} className="collapsible-chev" aria-hidden />
+      </button>
+      <div id={bodyId} className="collapsible-body" inert={!open}>
+        <div className="collapsible-inner">{children}</div>
+      </div>
+    </section>
+  );
+}
+
 export function newId(prefix: string) {
   return `${prefix}-${Math.random().toString(36).slice(2, 7)}`;
 }
