@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, ArrowUpRight, LayoutGrid, Sparkles, FileClock, History } from "lucide-react";
 import { NAV } from "@/lib/nav";
 import { getDb } from "@/lib/db";
 import { getControlSecret, getPortfolioUrl, isDbConfigured } from "@/lib/env";
@@ -38,6 +38,22 @@ export default async function Dashboard() {
     }
   }
 
+  // Display-only summary of the same data the tiles use.
+  const groups = NAV.map((g) => ({ ...g, items: g.items.filter((i) => i.href !== "/") })).filter((g) => g.items.length);
+  const sections = groups.flatMap((g) => g.items);
+  const edited = sections.filter((s) => updated[SECTION_OF[s.href]]).length;
+  const times = sections.map((s) => updated[SECTION_OF[s.href]]).filter(Boolean).map((d) => new Date(d).getTime());
+  const lastEdit = times.length ? new Date(Math.max(...times)).toLocaleDateString() : "—";
+  const pct = sections.length ? Math.round((edited / sections.length) * 100) : 0;
+
+  const kpis = [
+    { label: "Sections", value: String(sections.length), note: "Editable areas of the portfolio", icon: LayoutGrid },
+    { label: "Customized", value: dbOk ? String(edited) : "—", note: dbOk ? `${pct}% edited from the original` : "Database offline", icon: Sparkles, bar: dbOk ? pct : 0 },
+    { label: "Using original", value: dbOk ? String(sections.length - edited) : "—", note: "Still on the hardcoded content", icon: FileClock },
+    { label: "Last edit", value: dbOk ? lastEdit : "—", note: "Most recent save on any section", icon: History },
+  ];
+
+  let n = 0;
   return (
     <>
       <div className="page-head">
@@ -58,21 +74,45 @@ export default async function Dashboard() {
         </div>
       )}
 
-      <div className="stat-grid">
-        {NAV.flatMap((g) => g.items)
-          .filter((i) => i.href !== "/")
-          .map(({ href, label, icon: Icon }) => {
-            const at = updated[SECTION_OF[href]];
-            return (
-              <Link key={href} href={href} className="tile">
-                <span className="tile-title"><Icon size={16} /> {label}</span>
-                <span className="tile-meta">
-                  {at ? `Last edited ${new Date(at).toLocaleDateString()}` : "Not edited yet"}
-                </span>
-              </Link>
-            );
-          })}
-      </div>
+      <section className="kpis">
+        {kpis.map(({ label, value, note, icon: Icon, bar }, i) => (
+          <article key={label} className="kpi" style={{ "--i": i } as React.CSSProperties}>
+            <div className="kpi-top">
+              <h2>{label}</h2>
+              <span className="kpi-icon"><Icon size={17} /></span>
+            </div>
+            <div className="kpi-v">{value}</div>
+            <div className="kpi-d">{note}</div>
+            {bar !== undefined && (
+              <div className="meter" aria-hidden><i style={{ width: `${bar}%` }} /></div>
+            )}
+          </article>
+        ))}
+      </section>
+
+      {groups.map((g) => (
+        <section key={g.group} className="tile-group">
+          <h3 className="group-title">{g.group}</h3>
+          <div className="stat-grid">
+            {g.items.map(({ href, label, icon: Icon }) => {
+              const at = updated[SECTION_OF[href]];
+              return (
+                <Link key={href} href={href} className="tile" style={{ "--i": n++ } as React.CSSProperties}>
+                  <span className="tile-icon"><Icon size={19} /></span>
+                  <span className="tile-body">
+                    <span className="tile-title">{label}</span>
+                    <span className="tile-meta">
+                      <span className={`tile-dot ${at ? "on" : ""}`} />
+                      {at ? `Last edited ${new Date(at).toLocaleDateString()}` : "Not edited yet"}
+                    </span>
+                  </span>
+                  <ArrowUpRight className="tile-arrow" size={18} />
+                </Link>
+              );
+            })}
+          </div>
+        </section>
+      ))}
     </>
   );
 }

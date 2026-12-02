@@ -1,41 +1,106 @@
 "use client";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { SlidersHorizontal, LogOut, ExternalLink } from "lucide-react";
+import { LogOut, ExternalLink, ChevronRight } from "lucide-react";
 import { NAV } from "@/lib/nav";
 
+/** Floating rail: collapses to icons, expands on hover / focus, can be pinned open. */
 export default function Sidebar({ portfolioUrl }: { portfolioUrl: string | null }) {
   const path = usePathname();
+  const navRef = useRef<HTMLElement>(null);
+  const indRef = useRef<HTMLDivElement>(null);
+  const [pinned, setPinned] = useState(false);
+
+  useEffect(() => {
+    setPinned(document.documentElement.dataset.rail === "pin");
+  }, []);
+
+  // Slide the highlight to the active link.
+  const place = useCallback(() => {
+    const nav = navRef.current;
+    const ind = indRef.current;
+    if (!nav || !ind) return;
+    const el = nav.querySelector<HTMLElement>(".nav-link.active");
+    if (!el) {
+      ind.style.opacity = "0";
+      return;
+    }
+    ind.style.opacity = "1";
+    ind.style.height = `${el.offsetHeight}px`;
+    ind.style.transform = `translateY(${el.offsetTop}px)`;
+  }, []);
+
+  useLayoutEffect(place, [path, place]);
+  useEffect(() => {
+    addEventListener("resize", place);
+    document.fonts?.ready.then(place);
+    return () => removeEventListener("resize", place);
+  }, [place]);
+
+  // Keep the active link visible in the bottom bar on phones.
+  useEffect(() => {
+    navRef.current?.querySelector(".nav-link.active")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [path]);
+
+  function togglePin() {
+    const next = !pinned;
+    setPinned(next);
+    const root = document.documentElement;
+    if (next) root.dataset.rail = "pin";
+    else delete root.dataset.rail;
+    try {
+      localStorage.setItem("rc-rail", next ? "pin" : "");
+    } catch {}
+  }
+
   return (
-    <aside className="sidebar">
-      <div className="brand">
-        <div className="brand-mark"><SlidersHorizontal size={17} /></div>
-        <div>
-          <div className="brand-name">remoteControl</div>
-          <div className="brand-sub">Portfolio admin</div>
-        </div>
+    <aside className={`rail ${pinned ? "pin" : ""}`} aria-label="Main navigation">
+      <div className="rail-logo">
+        <b className="logo-orb" aria-hidden />
+        <span className="lbl">
+          remoteControl
+          <small>Portfolio admin</small>
+        </span>
       </div>
-      {NAV.map((g) => (
-        <div key={g.group} style={{ display: "contents" }}>
-          <div className="nav-group">{g.group}</div>
-          {g.items.map(({ href, label, icon: Icon }) => (
-            <Link key={href} href={href} className={`nav-link ${path === href ? "active" : ""}`}>
-              <Icon size={16} /> {label}
-            </Link>
-          ))}
-        </div>
-      ))}
-      <div className="sidebar-foot">
+
+      <nav className="rail-items" ref={navRef}>
+        <div className="rail-ind" ref={indRef} aria-hidden />
+        {NAV.map((g) => (
+          <div key={g.group} style={{ display: "contents" }}>
+            <div className="nav-group"><span className="lbl">{g.group}</span></div>
+            {g.items.map(({ href, label, icon: Icon }) => {
+              const active = path === href;
+              return (
+                <Link
+                  key={href}
+                  href={href}
+                  title={label}
+                  className={`nav-link ${active ? "active" : ""}`}
+                  aria-current={active ? "page" : undefined}
+                >
+                  <Icon size={20} strokeWidth={1.8} /> <span className="lbl">{label}</span>
+                </Link>
+              );
+            })}
+          </div>
+        ))}
+      </nav>
+
+      <div className="rail-foot">
         {portfolioUrl && (
-          <a className="nav-link" href={portfolioUrl} target="_blank" rel="noreferrer">
-            <ExternalLink size={16} /> Open portfolio
+          <a className="nav-link" href={portfolioUrl} target="_blank" rel="noreferrer" title="Open portfolio">
+            <ExternalLink size={20} strokeWidth={1.8} /> <span className="lbl">Open portfolio</span>
           </a>
         )}
-        <form action="/api/auth/logout" method="post">
-          <button className="nav-link btn-ghost" style={{ width: "100%", border: 0, background: "none", cursor: "pointer" }}>
-            <LogOut size={16} /> Log out
+        <form action="/api/auth/logout" method="post" className="rail-form">
+          <button className="nav-link" title="Log out">
+            <LogOut size={20} strokeWidth={1.8} /> <span className="lbl">Log out</span>
           </button>
         </form>
+        <button type="button" className="nav-link pin-btn" onClick={togglePin} aria-pressed={pinned} title={pinned ? "Let menu collapse" : "Keep menu open"}>
+          <ChevronRight size={20} strokeWidth={1.8} /> <span className="lbl">{pinned ? "Collapse menu" : "Keep menu open"}</span>
+        </button>
       </div>
     </aside>
   );

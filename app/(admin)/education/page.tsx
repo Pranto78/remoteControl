@@ -1,7 +1,13 @@
 "use client";
 import SectionShell from "@/components/editor/SectionShell";
-import { ItemList, Select, TextArea, TextField, Toggle, newId } from "@/components/editor/fields";
+import { Globe, Bot } from "lucide-react";
+import { ChoiceChip, ItemList, Select, TextArea, TextField, newId, type ChoiceOption } from "@/components/editor/fields";
 import type { EducationItem, EducationLevel } from "@/lib/content/types";
+
+const VISIBILITY: ChoiceOption<"site" | "ai">[] = [
+  { value: "site", chip: "on site", label: "Show on site", description: "Appears on the portfolio timeline, and the AI knows it.", icon: Globe, tone: "on" },
+  { value: "ai", chip: "AI only", label: "AI only", description: "Hidden from the page. The AI can still mention it when asked.", icon: Bot, tone: "off" },
+];
 
 const LEVELS: { value: EducationLevel; label: string }[] = [
   { value: "university", label: "University / degree" },
@@ -17,7 +23,7 @@ export default function EducationPage() {
     <SectionShell
       section="education"
       title="Education & certifications"
-      description="Timeline entries, top to bottom. Untick “Show on site” to keep an entry AI-only (the school results work like that today)."
+      description="Timeline entries, top to bottom. Click an entry’s “on site” chip to make it AI-only (the school results work like that today)."
     >
       {({ data, set }) => (
         <ItemList<EducationItem>
@@ -30,7 +36,14 @@ export default function EducationPage() {
           })}
           title={(e) => e.title || "Untitled"}
           subtitle={(e) => e.institution}
-          badges={(e) => <span className={`badge ${e.showOnSite ? "on" : "off"}`}>{e.showOnSite ? "on site" : "AI only"}</span>}
+          badges={(e, upd) => (
+            <ChoiceChip
+              placeholder="Change visibility…"
+              value={e.showOnSite ? "site" : "ai"}
+              options={VISIBILITY}
+              onChange={(v) => upd({ showOnSite: v === "site" })}
+            />
+          )}
           render={(e, upd) => (
             <div className="grid grid-2">
               <TextField label="Degree / course" value={e.title} onChange={(v) => upd({ title: v })} />
@@ -39,9 +52,6 @@ export default function EducationPage() {
               <Select label="Type" value={e.level} onChange={(v) => upd({ level: v })} options={LEVELS} />
               <TextArea className="span-2" label="Note" value={e.note} onChange={(v) => upd({ note: v })} rows={2} />
               <TextField label="Result / GPA" hint="private — AI shares it only when asked" value={e.result} onChange={(v) => upd({ result: v })} />
-              <div className="field" style={{ justifyContent: "flex-end" }}>
-                <Toggle label="Show on site" checked={e.showOnSite} onChange={(v) => upd({ showOnSite: v })} />
-              </div>
             </div>
           )}
         />

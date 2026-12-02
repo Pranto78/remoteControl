@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import Sidebar from "@/components/Sidebar";
+import ThemeToggle from "@/components/ThemeToggle";
 import { getSession } from "@/lib/session";
 import { getDbName, getEnvName, getPortfolioUrl } from "@/lib/env";
 
@@ -20,7 +21,11 @@ export default async function AdminLayout({ children }: { children: React.ReactN
             <span className="env-dot" /> {env === "live" ? "Live" : "Local"}
           </span>
           <span className="spacer" />
-          <span className="topbar-meta">{session.email}</span>
+          <span className="topbar-user" title={session.email}>
+            <span className="avatar" aria-hidden>{session.email.slice(0, 1).toUpperCase()}</span>
+            <span className="topbar-meta">{session.email}</span>
+          </span>
+          <ThemeToggle />
         </div>
         <div className="content">{children}</div>
       </div>

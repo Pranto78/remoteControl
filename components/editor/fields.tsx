@@ -1,9 +1,220 @@
 "use client";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import {
-  ArrowUp, ArrowDown, Trash2, Plus, ChevronDown, ChevronRight, Upload, X, Search, Copy,
+  ArrowUp, ArrowDown, Trash2, Plus, ChevronDown, ChevronRight, Upload, X, Search, Copy, Check,
 } from "lucide-react";
 import { ALL_ICONS, GENERAL_ICONS, TECH_ICONS, resolveIcon } from "@/lib/icons";
+
+// ---------------------------------------------------------------------------
+// Modal layer: rendered on <body> (above rail + top bar, never clipped by a card),
+// closes on backdrop click / Esc, locks page scroll, gives focus back on close.
+// ---------------------------------------------------------------------------
+export function ModalLayer({
+  onClose, label, labelledBy, children,
+}: {
+  onClose: () => void; label?: string; labelledBy?: string; children: ReactNode;
+}) {
+  const close = useRef(onClose);
+  useEffect(() => {
+    close.current = onClose;
+  });
+
+  useEffect(() => {
+    const back = document.activeElement as HTMLElement | null;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") close.current();
+    };
+    addEventListener("keydown", onKey);
+    return () => {
+      removeEventListener("keydown", onKey);
+      document.body.style.overflow = prevOverflow;
+      back?.focus?.();
+    };
+  }, []);
+
+  // React events bubble through portals to the React parent (e.g. an item header that
+  // toggles open/closed), so stop them at the layer.
+  return createPortal(
+    <div
+      className="modal-backdrop"
+      onClick={(e) => {
+        e.stopPropagation();
+        onClose();
+      }}
+      onKeyDown={(e) => e.stopPropagation()}
+    >
+      <div
+        className="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label={labelledBy ? undefined : label}
+        aria-labelledby={labelledBy}
+        onClick={(e) => e.stopPropagation()}
+      >
+        {children}
+      </div>
+    </div>,
+    document.body
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Clickable status chip with a compact menu anchored to it (e.g. On site / AI only).
+// Keys: type to filter, 1–9 to pick, ↑/↓ + Enter, Esc to close.
+// ---------------------------------------------------------------------------
+export type ChoiceOption<T extends string> = {
+  value: T;
+  chip: string;
+  label: string;
+  description: string;
+  icon: ComponentType<{ size?: number }>;
+  tone: "on" | "off";
+};
+
+const MENU_W = 232;
+
+export function ChoiceChip<T extends string>({
+  value, options, onChange, placeholder = "Change…",
+}: {
+  value: T; options: ChoiceOption<T>[]; onChange: (v: T) => void; placeholder?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
+  const [hi, setHi] = useState(0);
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const listId = useId();
+  const current = options.find((o) => o.value === value) ?? options[0];
+  const shown = options.filter((o) => o.label.toLowerCase().includes(q.trim().toLowerCase()));
+
+  function close(refocus = true) {
+    setOpen(false);
+    setQ("");
+    setPos(null);
+    if (refocus) btnRef.current?.focus();
+  }
+  function pick(o: ChoiceOption<T>) {
+    onChange(o.value);
+    close();
+  }
+
+  // Anchor under the chip (right-aligned), flip above when there's no room; follow scroll/resize.
+  useLayoutEffect(() => {
+    if (!open) return;
+    const place = () => {
+      const b = btnRef.current?.getBoundingClientRect();
+      if (!b) return;
+      const h = menuRef.current?.offsetHeight ?? 0;
+      const left = Math.max(8, Math.min(b.right - MENU_W, innerWidth - MENU_W - 8));
+      const below = b.bottom + 6;
+      const top = below + h > innerHeight - 8 && b.top - 6 - h > 8 ? b.top - 6 - h : below;
+      setPos({ top, left });
+    };
+    place();
+    addEventListener("resize", place);
+    addEventListener("scroll", place, true);
+    return () => {
+      removeEventListener("resize", place);
+      removeEventListener("scroll", place, true);
+    };
+  }, [open]);
+
+  useEffect(() => setHi(0), [q]);
+
+  function onKey(e: React.KeyboardEvent) {
+    e.stopPropagation();
+    if (e.key === "Escape") return close();
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const n = shown.length || 1;
+      setHi((h) => (h + (e.key === "ArrowDown" ? 1 : -1) + n) % n);
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      if (shown[hi]) pick(shown[hi]);
+    } else if (!q && /^[1-9]$/.test(e.key) && options[+e.key - 1]) {
+      e.preventDefault();
+      pick(options[+e.key - 1]);
+    }
+  }
+
+  return (
+    <>
+      <button
+        ref={btnRef}
+        type="button"
+        className={`badge badge-btn ${current.tone}`}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (open) close(false);
+          else {
+            setHi(Math.max(0, options.indexOf(current)));
+            setOpen(true);
+          }
+        }}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        title={`${current.description} Click to change.`}
+      >
+        {current.chip} <ChevronDown size={11} aria-hidden />
+      </button>
+      {open &&
+        createPortal(
+          // React events bubble through portals to the item header, so stop them here.
+          <div className="menu-catch" onClick={(e) => { e.stopPropagation(); close(false); }} onKeyDown={onKey}>
+            <div
+              ref={menuRef}
+              className="menu"
+              style={pos ? { top: pos.top, left: pos.left, width: MENU_W } : { visibility: "hidden", width: MENU_W }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="menu-search">
+                <input
+                  autoFocus
+                  value={q}
+                  onChange={(e) => setQ(e.target.value)}
+                  placeholder={placeholder}
+                  aria-label={placeholder}
+                  aria-controls={listId}
+                  aria-activedescendant={shown[hi] ? `${listId}-${shown[hi].value}` : undefined}
+                />
+                <kbd>Esc</kbd>
+              </div>
+              <div className="menu-list" role="listbox" id={listId}>
+                {shown.map((o, i) => {
+                  const Icon = o.icon;
+                  const n = options.indexOf(o) + 1;
+                  return (
+                    <button
+                      key={o.value}
+                      id={`${listId}-${o.value}`}
+                      type="button"
+                      role="option"
+                      aria-selected={o.value === value}
+                      title={o.description}
+                      className={`menu-item ${i === hi ? "hi" : ""}`}
+                      onMouseEnter={() => setHi(i)}
+                      onClick={() => pick(o)}
+                    >
+                      <span className={`menu-icon ${o.tone}`}><Icon size={15} /></span>
+                      <span className="menu-label">{o.label}</span>
+                      {o.value === value && <Check size={14} className="menu-check" aria-hidden />}
+                      <span className="menu-num">{n}</span>
+                    </button>
+                  );
+                })}
+                {!shown.length && <div className="menu-empty">No match</div>}
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
+    </>
+  );
+}
 
 // ---------------------------------------------------------------------------
 // Basic inputs
@@ -221,8 +432,7 @@ export function IconPicker({
         <span className="muted mono" style={{ fontSize: 12 }}>{value ? pretty(value) : "No icon"}</span>
       </div>
       {open && (
-        <div className="modal-backdrop" onClick={() => setOpen(false)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
+        <ModalLayer onClose={() => setOpen(false)} label="Choose icon">
             <div className="modal-head">
               <Search size={16} className="muted" />
               <input className="input" autoFocus placeholder="Search icons (react, mongo, plane…)" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -247,8 +457,7 @@ export function IconPicker({
               </div>
               {!keys.length && <div className="empty">No icon matches — upload a logo image instead.</div>}
             </div>
-          </div>
-        </div>
+        </ModalLayer>
       )}
     </div>
   );
@@ -269,7 +478,7 @@ export function ItemList<T extends { id: string }>({
   render: (item: T, update: (patch: Partial<T>) => void) => ReactNode;
   title: (item: T) => ReactNode;
   subtitle?: (item: T) => ReactNode;
-  badges?: (item: T) => ReactNode;
+  badges?: (item: T, update: (patch: Partial<T>) => void) => ReactNode;
   create: () => T;
   addLabel: string;
   empty?: string;
@@ -297,7 +506,7 @@ export function ItemList<T extends { id: string }>({
                 {title(item)}
                 {subtitle && <span className="item-sub">{subtitle(item)}</span>}
               </span>
-              {badges?.(item)}
+              {badges?.(item, (patch) => update(i, patch))}
               <span className="item-actions" onClick={(e) => e.stopPropagation()}>
                 <button type="button" className="btn btn-ghost btn-icon" title="Move up" disabled={i === 0} onClick={() => onChange(move(items, i, -1))}><ArrowUp size={14} /></button>
                 <button type="button" className="btn btn-ghost btn-icon" title="Move down" disabled={i === items.length - 1} onClick={() => onChange(move(items, i, 1))}><ArrowDown size={14} /></button>
