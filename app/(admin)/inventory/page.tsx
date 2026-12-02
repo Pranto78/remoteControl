@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { ExternalLink, Layers, MapPin, Pencil, Plus, Search, Shapes, Tag, Trash2, X, PackageOpen } from "lucide-react";
 import Loader from "@/components/Loader";
+import { Pagination, usePagination } from "@/components/Pagination";
 import { FilterSelect, ImageField, ModalLayer, TagInput, TextField } from "@/components/editor/fields";
 import { alerts } from "@/components/Alerts";
 import {
@@ -98,6 +99,8 @@ export default function InventoryPage() {
   const filtering = !!query.trim() || activeFilters.length > 0;
   const setFilter = (k: keyof Filters) => (v: string[]) => setFilters((f) => ({ ...f, [k]: v }));
   const toOptions = (list: { label: string; count: number }[]) => list.map((o) => ({ value: o.label, count: o.count }));
+  const pager = usePagination(visible, { pageSize: 12, resetKey: { query, filters } });
+  const gridRef = useRef<HTMLDivElement>(null);
   const clearAll = () => {
     setQuery("");
     setFilters(NO_FILTERS);
@@ -173,8 +176,8 @@ export default function InventoryPage() {
               </div>
             </div>
 
+            {filtering && (
             <div className="inv-meta">
-              <span className="inv-count">{filtering ? `${visible.length} of ${all.length} items` : `${all.length} item${all.length === 1 ? "" : "s"}`}</span>
               {activeFilters.map(({ key, value }) => (
                 <span key={`${key}:${value}`} className="tag inv-active">
                   <span className="muted">{FILTER_LABELS[key]}:</span> {value}
@@ -182,8 +185,9 @@ export default function InventoryPage() {
                     onClick={() => setFilters((f) => ({ ...f, [key]: f[key].filter((v) => v !== value) }))}><X size={12} /></button>
                 </span>
               ))}
-              {filtering && <button type="button" className="btn btn-ghost btn-sm inv-clear" onClick={clearAll}><X size={13} /> Clear all</button>}
+              <button type="button" className="btn btn-ghost btn-sm inv-clear" onClick={clearAll}><X size={13} /> Clear all</button>
             </div>
+            )}
           </div>
 
           {!all.length ? (
@@ -201,8 +205,9 @@ export default function InventoryPage() {
               <button className="btn" onClick={clearAll}><X size={14} /> Clear search & filters</button>
             </div>
           ) : (
-            <div className="inv-grid">
-              {visible.map((item, i) => (
+            <>
+            <div className="inv-grid" ref={gridRef}>
+              {pager.pageItems.map((item, i) => (
                 <article key={item.id} className="inv-card" style={{ "--i": Math.min(i, 12) } as React.CSSProperties}>
                   <div className="inv-card-top">
                     <ItemLogo item={item} />
@@ -221,10 +226,12 @@ export default function InventoryPage() {
                       <ExternalLink size={13} aria-hidden /> <span>{linkHost(item.url)}</span>
                     </a>
                   )}
-                  <p className={`inv-location ${item.location ? "" : "missing"}`}>
-                    <MapPin size={15} aria-hidden />
-                    <span>{item.location || "Location not set"}</span>
-                  </p>
+                  {item.location && (
+                    <p className="inv-location">
+                      <MapPin size={15} aria-hidden />
+                      <span>{item.location}</span>
+                    </p>
+                  )}
                   {!!item.tags.length && (
                     <div className="inv-tags">
                       {item.tags.map((t) => <span key={t} className="tag"><Tag size={11} aria-hidden /> {t}</span>)}
@@ -233,6 +240,15 @@ export default function InventoryPage() {
                 </article>
               ))}
             </div>
+            <Pagination
+              {...pager.props}
+              onPageChange={(p) => {
+                pager.props.onPageChange(p);
+                gridRef.current?.closest(".content")?.scrollIntoView({ block: "start", behavior: "smooth" });
+              }}
+              label="Inventory pages"
+            />
+            </>
           )}
         </>
       )}
