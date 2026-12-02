@@ -217,19 +217,242 @@ export function ChoiceChip<T extends string>({
 }
 
 // ---------------------------------------------------------------------------
+// Filter dropdown: a pill button that opens an anchored menu of options with
+// counts. Multi-select (default) keeps the menu open; single-select closes on pick.
+// Keys: type to search, ↑/↓ to move, Enter/Space to pick, Esc to close.
+// ---------------------------------------------------------------------------
+export type FilterOption = { value: string; label?: string; count?: number };
+
+const FILTER_W = 264;
+
+export function FilterSelect({
+  label, icon: Icon, options, value, onChange, multiple = true, searchPlaceholder,
+}: {
+  label: string;
+  icon?: ComponentType<{ size?: number }>;
+  options: FilterOption[];
+  value: string[];
+  onChange: (v: string[]) => void;
+  multiple?: boolean;
+  searchPlaceholder?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
+  const [hi, setHi] = useState(0);
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const listId = useId();
+  const text = (o: FilterOption) => o.label ?? o.value;
+  const shown = options.filter((o) => text(o).toLowerCase().includes(q.trim().toLowerCase()));
+  const selected = new Set(value);
+  const first = options.find((o) => selected.has(o.value));
+  const summary = !value.length ? null : value.length === 1 && first ? text(first) : String(value.length);
+
+  function close(refocus = true) {
+    setOpen(false);
+    setQ("");
+    setPos(null);
+    if (refocus) btnRef.current?.focus();
+  }
+  function toggle(o: FilterOption) {
+    if (!multiple) {
+      onChange(selected.has(o.value) ? [] : [o.value]);
+      return close();
+    }
+    onChange(selected.has(o.value) ? value.filter((v) => v !== o.value) : [...value, o.value]);
+  }
+
+  // Anchor under the button (left-aligned), flip above when there's no room; follow scroll/resize.
+  useLayoutEffect(() => {
+    if (!open) return;
+    const place = () => {
+      const b = btnRef.current?.getBoundingClientRect();
+      if (!b) return;
+      const h = menuRef.current?.offsetHeight ?? 0;
+      const left = Math.max(8, Math.min(b.left, innerWidth - FILTER_W - 8));
+      const below = b.bottom + 6;
+      const top = below + h > innerHeight - 8 && b.top - 6 - h > 8 ? b.top - 6 - h : below;
+      setPos({ top, left });
+    };
+    place();
+    addEventListener("resize", place);
+    addEventListener("scroll", place, true);
+    return () => {
+      removeEventListener("resize", place);
+      removeEventListener("scroll", place, true);
+    };
+  }, [open, shown.length]);
+
+  useEffect(() => setHi(0), [q]);
+
+  function onKey(e: React.KeyboardEvent) {
+    e.stopPropagation();
+    if (e.key === "Escape") return close();
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const n = shown.length || 1;
+      setHi((h) => (h + (e.key === "ArrowDown" ? 1 : -1) + n) % n);
+    } else if (e.key === "Enter" || (e.key === " " && !q)) {
+      e.preventDefault();
+      if (shown[hi]) toggle(shown[hi]);
+    }
+  }
+
+  return (
+    <>
+      <button
+        ref={btnRef}
+        type="button"
+        className={`filter-btn ${value.length ? "active" : ""} ${open ? "open" : ""}`}
+        onClick={() => (open ? close(false) : setOpen(true))}
+        disabled={!options.length}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        title={options.length ? `Filter by ${label.toLowerCase()}` : `No ${label.toLowerCase()} yet`}
+      >
+        {Icon && <Icon size={15} />}
+        <span className="filter-btn-label">{label}</span>
+        {summary && <span className={`filter-btn-value ${value.length > 1 || !first ? "count" : ""}`}>{summary}</span>}
+        <ChevronDown size={15} className="filter-btn-chev" aria-hidden />
+      </button>
+      {open &&
+        createPortal(
+          <div className="menu-catch" onClick={(e) => { e.stopPropagation(); close(false); }} onKeyDown={onKey}>
+            <div
+              ref={menuRef}
+              className="menu filter-menu"
+              style={pos ? { top: pos.top, left: pos.left, width: FILTER_W } : { visibility: "hidden", width: FILTER_W }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="menu-search">
+                <Search size={14} aria-hidden className="muted" />
+                <input
+                  autoFocus
+                  value={q}
+                  onChange={(e) => setQ(e.target.value)}
+                  placeholder={searchPlaceholder ?? `Search ${label.toLowerCase()}…`}
+                  aria-label={`Search ${label.toLowerCase()}`}
+                  aria-controls={listId}
+                  aria-activedescendant={shown[hi] ? `${listId}-${options.indexOf(shown[hi])}` : undefined}
+                />
+                <kbd>Esc</kbd>
+              </div>
+              <div className="menu-list" role="listbox" id={listId} aria-multiselectable={multiple || undefined} aria-label={label}>
+                {shown.map((o, i) => {
+                  const on = selected.has(o.value);
+                  return (
+                    <button
+                      key={o.value}
+                      id={`${listId}-${options.indexOf(o)}`}
+                      type="button"
+                      role="option"
+                      aria-selected={on}
+                      className={`menu-item ${i === hi ? "hi" : ""} ${on ? "on" : ""}`}
+                      onMouseEnter={() => setHi(i)}
+                      onClick={() => toggle(o)}
+                    >
+                      {multiple ? (
+                        <span className={`filter-check ${on ? "on" : ""}`} aria-hidden>{on && <Check size={11} strokeWidth={3} />}</span>
+                      ) : null}
+                      <span className="menu-label">{text(o)}</span>
+                      {o.count !== undefined && <span className="filter-count">{o.count}</span>}
+                      {!multiple && on && <Check size={14} className="menu-check" aria-hidden />}
+                    </button>
+                  );
+                })}
+                {!shown.length && <div className="menu-empty">No match</div>}
+              </div>
+              {value.length > 0 && (
+                <div className="filter-menu-foot">
+                  <span>{value.length} selected</span>
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => onChange([])}>Clear</button>
+                </div>
+              )}
+            </div>
+          </div>,
+          document.body
+        )}
+    </>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Basic inputs
 // ---------------------------------------------------------------------------
 export function TextField({
-  label, value, onChange, hint, placeholder, className, mono,
+  label, value, onChange, hint, placeholder, className, mono, suggestions, maxLength, required, autoFocus,
 }: {
   label: string; value: string; onChange: (v: string) => void; hint?: ReactNode;
   placeholder?: string; className?: string; mono?: boolean;
+  /** Values offered while typing (native autocomplete); free text is still allowed. */
+  suggestions?: string[];
+  maxLength?: number; required?: boolean; autoFocus?: boolean;
 }) {
+  const listId = useId();
   return (
     <label className={`field ${className ?? ""}`}>
       <span className="label">{label}{hint && <span className="hint">{hint}</span>}</span>
-      <input className={`input ${mono ? "mono" : ""}`} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
+      <input
+        className={`input ${mono ? "mono" : ""}`} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)}
+        list={suggestions?.length ? listId : undefined} maxLength={maxLength} required={required} autoFocus={autoFocus}
+      />
+      {!!suggestions?.length && (
+        <datalist id={listId}>{suggestions.map((s) => <option key={s} value={s} />)}</datalist>
+      )}
     </label>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Tag input: Enter / comma adds, Backspace on an empty input removes the last,
+// leaving the field also adds what's typed. Duplicates (any case) are ignored.
+// ---------------------------------------------------------------------------
+export function TagInput({
+  label, values, onChange, hint, placeholder = "Type and press Enter", suggestions, maxTags, maxLength,
+}: {
+  label: string; values: string[]; onChange: (v: string[]) => void; hint?: ReactNode;
+  placeholder?: string; suggestions?: string[]; maxTags?: number; maxLength?: number;
+}) {
+  const [draft, setDraft] = useState("");
+  const inputId = useId();
+  const listId = useId();
+  const full = maxTags !== undefined && values.length >= maxTags;
+  const add = (raw: string) => {
+    const t = raw.replace(/,/g, " ").replace(/\s+/g, " ").trim();
+    setDraft("");
+    if (!t || full || values.some((v) => v.toLowerCase() === t.toLowerCase())) return;
+    onChange([...values, t]);
+  };
+  const open = suggestions?.filter((s) => !values.some((v) => v.toLowerCase() === s.toLowerCase())) ?? [];
+  return (
+    <div className="field">
+      <label className="label" htmlFor={inputId}>{label}{hint && <span className="hint">{hint}</span>}</label>
+      <div className="tag-input" onClick={(e) => (e.currentTarget.querySelector("input") as HTMLInputElement | null)?.focus()}>
+        {values.map((v, i) => (
+          <span className="tag" key={v}>
+            {v}
+            <button type="button" aria-label={`Remove tag ${v}`} onClick={() => onChange(values.filter((_, j) => j !== i))}><X size={12} /></button>
+          </span>
+        ))}
+        <input
+          id={inputId} value={draft} maxLength={maxLength} disabled={full}
+          placeholder={full ? `${maxTags} tags max` : values.length ? "" : placeholder}
+          list={open.length ? listId : undefined}
+          onChange={(e) => (e.target.value.endsWith(",") ? add(e.target.value) : setDraft(e.target.value))}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              add(draft);
+            } else if (e.key === "Backspace" && !draft && values.length) {
+              onChange(values.slice(0, -1));
+            }
+          }}
+          onBlur={() => draft && add(draft)}
+        />
+        {!!open.length && <datalist id={listId}>{open.map((s) => <option key={s} value={s} />)}</datalist>}
+      </div>
+    </div>
   );
 }
 
@@ -337,9 +560,11 @@ export function ColorField({ label, value, onChange, hint }: { label: string; va
 // Image: upload to MongoDB, or paste an https link
 // ---------------------------------------------------------------------------
 export function ImageField({
-  label, value, onChange, hint, fallbackNote = "Using the image from the code", small,
+  label, value, onChange, hint, fallbackNote = "Using the image from the code", small, clearLabel = "Use original",
 }: {
   label: string; value: string; onChange: (v: string) => void; hint?: ReactNode; fallbackNote?: string; small?: boolean;
+  /** Text of the button that clears the image. */
+  clearLabel?: string;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
@@ -379,7 +604,7 @@ export function ImageField({
             </button>
             {value && (
               <button type="button" className="btn btn-sm btn-danger" onClick={() => onChange("")}>
-                <X size={13} /> Use original
+                <X size={13} /> {clearLabel}
               </button>
             )}
           </div>

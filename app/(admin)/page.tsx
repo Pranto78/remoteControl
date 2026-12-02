@@ -39,7 +39,8 @@ export default async function Dashboard() {
   }
 
   // Display-only summary of the same data the tiles use.
-  const groups = NAV.map((g) => ({ ...g, items: g.items.filter((i) => i.href !== "/") })).filter((g) => g.items.length);
+  // Portfolio sections only (skips the dashboard itself and Others → Inventory).
+  const groups = NAV.map((g) => ({ ...g, items: g.items.filter((i) => SECTION_OF[i.href]) })).filter((g) => g.items.length);
   const sections = groups.flatMap((g) => g.items);
   const edited = sections.filter((s) => updated[SECTION_OF[s.href]]).length;
   const times = sections.map((s) => updated[SECTION_OF[s.href]]).filter(Boolean).map((d) => new Date(d).getTime());

@@ -1,10 +1,14 @@
 import {
   LayoutDashboard, Image as ImageIcon, Palette, UserRound, Type, Layers, Briefcase,
-  FolderGit2, GraduationCap, Bot,
+  FolderGit2, GraduationCap, Bot, Package, Shapes, type LucideIcon,
 } from "lucide-react";
 
-// Sidebar + dashboard tiles.
-export const NAV = [
+export type NavItem = { href: string; label: string; icon: LucideIcon };
+/** `collapsible` groups render as an expandable sidebar link (with `icon`) whose items branch below it as a tree. */
+export type NavGroup = { group: string; items: NavItem[]; collapsible?: boolean; icon?: LucideIcon };
+
+// Sidebar + dashboard tiles (the dashboard only shows portfolio sections).
+export const NAV: NavGroup[] = [
   { group: "Overview", items: [{ href: "/", label: "Dashboard", icon: LayoutDashboard }] },
   {
     group: "Look & feel",
@@ -25,4 +29,5 @@ export const NAV = [
     ],
   },
   { group: "AI", items: [{ href: "/ai", label: "AI brain", icon: Bot }] },
+  { group: "Others", collapsible: true, icon: Shapes, items: [{ href: "/inventory", label: "Inventory", icon: Package }] },
 ];
